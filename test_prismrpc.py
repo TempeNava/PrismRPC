@@ -11,7 +11,8 @@ import types
 import unittest
 from pathlib import Path
 
-os.environ["XDG_DATA_HOME"] = os.environ["LOCALAPPDATA"] = tempfile.mkdtemp()
+# HOME too: macOS keeps settings under it, and tests must not touch the real one.
+os.environ["HOME"] = os.environ["XDG_DATA_HOME"] = os.environ["LOCALAPPDATA"] = tempfile.mkdtemp()
 
 # Fake pypresence that records what would be sent to Discord.
 SENT = []
@@ -425,6 +426,26 @@ class UninstallTests(unittest.TestCase):
             setattr(main, name, fake)
         self.assertTrue(main.edit_prism_cfg(install=False))
         self.assertEqual(cfg.read_text(), "[General]\nPostExitCommand=mine.bat\n")
+
+
+@unittest.skipIf(os.name == "nt", "symlinks need extra rights on Windows")
+class MacInstallTests(unittest.TestCase):
+    def test_copy_keeps_symlinks_and_replaces_the_old_app(self):
+        import main
+        root = Path(tempfile.mkdtemp())
+        source = root / "PrismRPC.app"
+        (source / "Contents" / "MacOS").mkdir(parents=True)
+        (source / "Contents" / "MacOS" / "PrismRPC").write_text("new")
+        os.symlink("MacOS", source / "Contents" / "link")
+        dest = root / "app" / "PrismRPC.app"
+        (dest / "old").mkdir(parents=True)
+        for _ in range(2):  # install, then reinstall over it
+            exe = main.install_mac_app(source, dest)
+        self.assertEqual(exe.read_text(), "new")
+        self.assertTrue((dest / "Contents" / "link").is_symlink())
+        self.assertFalse((dest / "old").exists())
+        self.assertEqual(main.install_mac_app(dest, dest), exe)  # running the installed copy
+        self.assertTrue(exe.is_file())
 
 
 class PlaytimeTests(unittest.TestCase):

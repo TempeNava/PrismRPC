@@ -5,6 +5,8 @@ Results are cached in cache.json so most launches make no request at all.
 """
 import json
 import re
+import ssl
+import sys
 import time
 import urllib.request
 
@@ -18,7 +20,10 @@ UPDATE_CACHE_SECONDS = 24 * 3600
 def get_json(url, timeout=5):
     req = urllib.request.Request(
         url, headers={"User-Agent": f"PrismRPC/{VERSION}", "Accept": "application/json"})
-    with urllib.request.urlopen(req, timeout=timeout) as resp:
+    # The built Mac app can't find Python's certificates, so use the system's.
+    context = (ssl.create_default_context(cafile="/etc/ssl/cert.pem")
+               if sys.platform == "darwin" else None)
+    with urllib.request.urlopen(req, timeout=timeout, context=context) as resp:
         if resp.status != 200:  # e.g. 202 = "queued, try again later"
             raise OSError(f"HTTP {resp.status}")
         return json.loads(resp.read().decode("utf-8"))

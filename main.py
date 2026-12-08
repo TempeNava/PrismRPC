@@ -27,8 +27,17 @@ from settings import cfg_get, cfg_set, data_dir, prism_cfg_path, prism_running
 
 # --- small UI helpers ---------------------------------------------------------
 def say(msg):
-    """Print, or show a message box when running as a windowed .exe."""
+    """Print, or show a message box when running as a windowed app."""
     print(msg)
+    if sys.platform == "darwin" and IS_FROZEN and not (sys.stdout and sys.stdout.isatty()):
+        # msg goes in as an argument, so it is never parsed as AppleScript.
+        script = ('on run argv', 'activate', 'display dialog (item 1 of argv) '
+                  'with title "PrismRPC" buttons {"OK"} default button 1', 'end run')
+        try:
+            subprocess.run(["osascript", *(a for s in script for a in ("-e", s)), msg],
+                           capture_output=True)
+        except OSError:
+            pass
     if os.name == "nt" and not (sys.stdout and sys.stdout.isatty()):
         try:
             import ctypes
@@ -47,7 +56,7 @@ def pause():
 
 # --- installing the program -----------------------------------------------------
 def install_permanent_copy():
-    """Copy the program into %LOCALAPPDATA%\\PrismRPC\\app and return the exe path.
+    """Copy the program into <data dir>/app and return the executable's path.
 
     The Setup exe carries the real program as a bundled 'payload' folder. The
     installed program is a plain folder build (not a self-extracting one-file
@@ -57,6 +66,8 @@ def install_permanent_copy():
         return SELF_PATH
     root = data_dir()
     dest = root / "app"
+    if sys.platform == "darwin":
+        return install_mac_app(SELF_PATH.parents[2], dest / "PrismRPC.app")
     payload = Path(getattr(sys, "_MEIPASS", ""), "payload")
     source = payload if payload.is_dir() else SELF_PATH.parent
     if source.resolve() != dest.resolve():
@@ -66,6 +77,17 @@ def install_permanent_copy():
     except OSError:
         pass
     return dest / "PrismRPC.exe"
+
+
+def install_mac_app(source, dest):
+    """Copy the .app bundle (symlinks kept, or its signature breaks)."""
+    if source.resolve() != dest.resolve():
+        new = dest.with_name("new.app")
+        shutil.rmtree(new, ignore_errors=True)
+        shutil.copytree(source, new, symlinks=True)  # old install survives a failed copy
+        shutil.rmtree(dest, ignore_errors=True)
+        new.rename(dest)
+    return dest / "Contents" / "MacOS" / "PrismRPC"
 
 
 def shortcut_path():
@@ -174,9 +196,11 @@ def do_install():
     if not exe:
         return
     make_shortcut(exe)
+    where = ('open PrismRPC again with Prism closed, or use the menu bar icon'
+             if sys.platform == "darwin" else
+             'open "PrismRPC Settings" from the Start menu, or use the tray icon')
     say("PrismRPC is installed.\n\n"
-        "Start Prism and launch an instance. To change options later, open "
-        "\"PrismRPC Settings\" from the Start menu, or use the tray icon while playing.")
+        f"Start Prism and launch an instance. To change options later, {where} while playing.")
     try:  # first-run: show the settings window right away
         subprocess.Popen([str(exe), "--settings"], close_fds=True,
                          creationflags=0x00000008 if os.name == "nt" else 0)
@@ -188,7 +212,7 @@ def do_uninstall():
     if edit_prism_cfg(install=False):
         remove_shortcut()
         say("PrismRPC removed from Prism's launch commands.\n"
-            "You can now delete the %LOCALAPPDATA%\\PrismRPC folder.")
+            f"You can now delete this folder:\n{data_dir()}")
 
 
 def open_settings():

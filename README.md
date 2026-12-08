@@ -8,6 +8,8 @@ PrismRPC shows your Prism instance name, the Minecraft version and loader, your 
 
 ![PrismRPC status on a Discord profile](docs/image.png)
 
+> **macOS support is new and has not been tried on a real Mac.** It is built and tested automatically on GitHub's Macs against a stand-in for Discord. Please [report](../../issues) what works and what doesn't.
+
 ## Features
 
 - **Instance name as the title.** Your profile shows e.g. *Cube Warper* instead of a generic "Minecraft".
@@ -49,6 +51,21 @@ Close Prism, then run:
 ```
 
 and delete the `%LOCALAPPDATA%\PrismRPC` folder.
+
+## Install on macOS
+
+1. From the [Releases](../../releases) page download `PrismRPC-macOS-arm64.zip` (Apple Silicon) or `PrismRPC-macOS-x86_64.zip` (Intel).
+2. Unzip it and move `PrismRPC.app` to Applications.
+3. Quit Prism Launcher completely, then open PrismRPC.
+4. The app is not notarized, so macOS blocks it the first time. Go to **System Settings → Privacy & Security** and choose **Open Anyway**.
+
+It installs to `~/Library/Application Support/PrismRPC` and sets Prism's launch commands the same way as on Windows. To change settings, open PrismRPC again (with Prism closed) or use the menu bar icon while playing.
+
+To uninstall, quit Prism, run the line below, then delete the folder above and the app:
+
+```
+/Applications/PrismRPC.app/Contents/MacOS/PrismRPC --uninstall
+```
 
 ## How it works
 
@@ -118,7 +135,7 @@ It lists the settings, Prism's Pre-launch/Post-exit commands, the instance's ver
 
 ## Platform support
 
-Windows only. The Python source also contains Linux and macOS paths for Prism's config but this has not been tested.
+Windows, and macOS (new, not yet confirmed on a real Mac). The Python source also contains Linux paths for Prism's config but this has not been tested.
 
 Only **Prism Launcher** is supported. It relies on Prism's pre-launch and post-exit commands, which other launchers (such as the CurseForge app) don't offer.
 
