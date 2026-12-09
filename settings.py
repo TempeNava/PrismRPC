@@ -140,7 +140,10 @@ def prism_running():
                 capture_output=True, text=True, creationflags=0x08000000,
             ).stdout.lower()
             return "prismlauncher.exe" in out
-        return subprocess.run(["pgrep", "-fi", "prismlauncher"],
+        # macOS: match the process name only. -f would also match the game and
+        # our own background process, whose arguments contain Prism's folder.
+        match = "-ix" if sys.platform == "darwin" else "-fi"
+        return subprocess.run(["pgrep", match, "prismlauncher"],
                               capture_output=True).returncode == 0
     except Exception:
         return False

@@ -1,4 +1,5 @@
 """Tray icon shown while a game is running (needs pystray + Pillow)."""
+import sys
 import threading
 import webbrowser
 
@@ -55,6 +56,13 @@ def run(session, worker):
         icon = pystray.Icon("PrismRPC", image, f"PrismRPC - {session.name}", menu)
     except Exception:
         return False
+
+    if sys.platform == "darwin":
+        try:  # menu bar only: no Dock icon while playing
+            import AppKit
+            AppKit.NSApplication.sharedApplication().setActivationPolicy_(1)
+        except Exception:
+            pass
 
     def refresh():
         try:
