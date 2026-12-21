@@ -14,6 +14,8 @@ jobs:
       matrix:
         os: [macos-latest, macos-15-intel]  # Apple Silicon, Intel
     runs-on: ${{ matrix.os }}
+    # Apple Silicon runners are often unavailable; don't let that fail the whole run.
+    continue-on-error: ${{ matrix.os == 'macos-latest' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
