@@ -1,6 +1,7 @@
 """Tray icon shown while a game is running (needs pystray + Pillow)."""
 import sys
 import threading
+import time
 import webbrowser
 
 from presence import format_playtime, spawn
@@ -42,6 +43,10 @@ def run(session, worker):
     menu = pystray.Menu(
         pystray.MenuItem(
             lambda _item: f"{session.name} - {format_playtime(session.total_seconds())} played",
+            lambda *_: None, enabled=False),
+        pystray.MenuItem(
+            lambda _item: (f"This session: {format_playtime(time.time() - session.launched)}"
+                           + (f" (#{session.number})" if session.number else "")),
             lambda *_: None, enabled=False),
         pystray.MenuItem("Pause status", toggle_pause,
                          checked=lambda _item: session.paused),

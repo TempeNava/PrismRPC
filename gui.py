@@ -4,6 +4,7 @@ import threading
 import webbrowser
 
 import settings as st
+import stats
 from config import VERSION
 from online import UPDATE_CHECK_ENABLED, check_for_update
 
@@ -20,7 +21,7 @@ def open_window():
 
     root = ctk.CTk()
     root.title("PrismRPC")
-    root.geometry("480x600")
+    root.geometry("480x660")
     root.resizable(False, False)
     icon = st.resource_path("icon.ico")
 
@@ -50,9 +51,13 @@ def open_window():
     ctk.CTkLabel(titles, text="Discord Rich Presence for Prism Launcher",
                  text_color=MUTED, font=small).pack(anchor="w")
 
-    tabs = ctk.CTkTabview(root, height=380)
+    tabs = ctk.CTkTabview(root, height=440)
     tabs.pack(fill="both", expand=True, padx=20, pady=(4, 0))
-    general, display, inst = (tabs.add(n) for n in ("General", "Display", "Instances"))
+    general, display, alerts, inst, stat = (
+        tabs.add(n) for n in ("General", "Display", "Alerts", "Instances", "Stats"))
+    display, alerts = (ctk.CTkScrollableFrame(f, fg_color="transparent") for f in (display, alerts))
+    display.pack(fill="both", expand=True)
+    alerts.pack(fill="both", expand=True)
 
     def switch_row(parent, key, text, hint=None):
         row = ctk.CTkFrame(parent, fg_color="transparent")
@@ -73,11 +78,17 @@ def open_window():
     switch_row(general, "enabled", "Enable PrismRPC", "Turns your status off everywhere.")
     switch_row(general, "show_tray", "Tray icon while playing", "Applies the next time you launch a game.")
     switch_row(general, "check_updates", "Check for new versions")
+    switch_row(general, "record_stats", "Record play statistics", "Keeps your session history on this computer (stats.json).")
 
     # --- Display --------------------------------------------------------------
     switch_row(display, "show_server_address", "Server address", "Warning: shows the server's address on your profile. Keep it off for private servers.")
     switch_row(display, "show_mod_count", "Number of mods")
     switch_row(display, "show_total_time", "Total play time", "Shown when you hover the pack icon.")
+    switch_row(display, "show_stats", "Session number and streak", "Shown when you hover the pack icon.")
+    switch_row(display, "show_rank", "Rank title", "Newcomer to Eternal, by hours played. Shown when you hover the pack icon.")
+    switch_row(display, "show_activity", "Activity line", "Main Menu, Singleplayer or the server.")
+    switch_row(display, "show_version", "Minecraft version and loader")
+    switch_row(display, "show_pack_icon", "Modpack icon", "Looks the pack up on Modrinth / CurseForge.")
     switch_row(display, "show_button", "\"View modpack\" button", "Others see it on your profile; Discord hides it from you.")
     ctk.CTkLabel(display, text="Timer", anchor="w").pack(anchor="w", pady=(14, 4))
     seg = ctk.CTkSegmentedButton(
@@ -87,6 +98,30 @@ def open_window():
     seg.pack(fill="x")
     ctk.CTkLabel(display, text="Game: since launch. World: since joining a world or server.",
                  text_color=MUTED, font=small, anchor="w").pack(anchor="w", pady=(4, 0))
+
+    # --- Alerts ---------------------------------------------------------------
+    def choice_row(parent, key, text, options):
+        ctk.CTkLabel(parent, text=text, text_color=MUTED, font=small, anchor="w").pack(anchor="w")
+        seg = ctk.CTkSegmentedButton(parent, values=list(options),
+                                     command=lambda v: st.update(**{key: options[v]}))
+        seg.set(next((l for l, v in options.items() if v == current[key]), next(iter(options))))
+        seg.pack(fill="x", pady=(2, 8))
+
+    ctk.CTkLabel(alerts, text="Pop-ups come from the tray icon, so they need \"Tray icon while playing\".",
+                 text_color=MUTED, font=small, anchor="w", justify="left", wraplength=400
+                 ).pack(anchor="w", pady=(0, 4))
+    switch_row(alerts, "notify_milestones", "Milestones", "Session #10, 25, 50, ... and streaks of 3, 7, 14, ... days.")
+    switch_row(alerts, "notify_records", "New personal record", "When a session beats your longest one.")
+    switch_row(alerts, "daily_goal", "Daily play-time goal", "A pop-up when you reach it.")
+    choice_row(alerts, "goal_minutes", "Goal", {"1 h": 60, "2 h": 120, "3 h": 180, "4 h": 240})
+    switch_row(alerts, "break_reminder", "Break reminder", "A nudge to stretch during a long session.")
+    choice_row(alerts, "break_hours", "Remind every", {"1 h": 1, "2 h": 2, "3 h": 3})
+
+    # --- Stats ----------------------------------------------------------------
+    box = ctk.CTkTextbox(stat, font=ctk.CTkFont(family="Consolas", size=12), wrap="none")
+    box.pack(fill="both", expand=True)
+    box.insert("1.0", stats.text())
+    box.configure(state="disabled")
 
     # --- Instances ------------------------------------------------------------
     instances = st.list_instances()

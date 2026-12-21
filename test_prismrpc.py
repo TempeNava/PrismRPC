@@ -41,6 +41,7 @@ import diagnose  # noqa: E402
 import online  # noqa: E402
 import presence  # noqa: E402
 import settings  # noqa: E402
+import stats  # noqa: E402
 
 
 class SettingsTests(unittest.TestCase):
@@ -473,11 +474,144 @@ class PlaytimeTests(unittest.TestCase):
         w = presence.LogWatcher(inst / "latest.log", 0.0)
         s = dict(settings.DEFAULTS)
         a = presence.build_activity(sess, s, w, "1.21", "Fabric", 3, sess.launched)
-        self.assertEqual(a["large_text"], "Pack • 52 h played in total")
-        a = presence.build_activity(sess, dict(s, show_total_time=False), w, "1.21", "Fabric", 3, sess.launched)
+        self.assertEqual(a["large_text"], "Pack • 52 h played in total • Veteran")
+        a = presence.build_activity(sess, dict(s, show_total_time=False, show_rank=False), w, "1.21", "Fabric", 3, sess.launched)
         self.assertEqual(a["large_text"], "Pack")
         sess.launched -= 2 * 3600            # two hours into this session: the total grows
         self.assertAlmostEqual(sess.total_seconds(), 54 * 3600, delta=5)
+
+
+class StatsTests(unittest.TestCase):
+    def setUp(self):
+        self.addCleanup(lambda: stats._path().exists() and stats._path().unlink())
+        if stats._path().exists():
+            stats._path().unlink()
+
+    @staticmethod
+    def at(y, m, d, h=20, mins=60):
+        start = time.mktime((y, m, d, h, 0, 0, 0, 0, -1))
+        return {"k": "A", "n": "Pack", "s": start, "e": start + mins * 60}
+
+    def test_begin_touch_and_counter_survive_trimming(self):
+        self.assertEqual(stats.begin("A", "Pack", 1000.0)[0], 1)
+        count, first_today = stats.begin("A", "Pack", 1000.0 + 60)
+        self.assertEqual((count, first_today), (2, False))
+        stats.touch("A", 1060.0)
+        rows, count = stats.read()
+        self.assertGreater(rows[1]["e"], rows[1]["s"])   # bumped to "now"
+        self.assertEqual(rows[0]["e"], rows[0]["s"])
+        old, stats.KEEP = stats.KEEP, 2
+        self.addCleanup(setattr, stats, "KEEP", old)
+        stats.begin("A", "Pack", 5000.0)
+        rows, count = stats.read()
+        self.assertEqual((len(rows), count), (2, 3))
+
+    def test_streaks_and_numbers(self):
+        rows = [self.at(2026, 12, d) for d in (10, 11, 12, 14, 15)] + [self.at(2026, 12, 15, 10, 30)]
+        now = time.mktime((2026, 12, 15, 23, 0, 0, 0, 0, -1))
+        sm = stats.summary(rows, now=now)
+        self.assertEqual((sm["streak"], sm["best_streak"], sm["days_played"]), (2, 3, 5))
+        self.assertEqual(sm["sessions"], 6)
+        self.assertEqual(sm["total"], 5 * 3600 + 1800)
+        self.assertEqual(sm["today"], 3600 + 1800)
+        self.assertEqual(sm["longest"], 3600)
+        self.assertEqual(sm["usual_hour"], 20)
+        # yesterday still keeps a streak alive; two days ago does not
+        self.assertEqual(stats.summary(rows[:3], now=now - 86400 * 2)["streak"], 3)
+        self.assertEqual(stats.summary(rows[:3], now=now)["streak"], 0)
+
+    def test_instant_crashes_do_not_drag_the_average(self):
+        rows = [self.at(2026, 12, 1, mins=120), self.at(2026, 12, 2, mins=0)]
+        self.assertEqual(stats.summary(rows)["average"], 7200)
+
+    def test_empty_and_report(self):
+        self.assertIn("No sessions", stats.text())
+        rows = [self.at(2026, 12, 14, mins=90), self.at(2026, 12, 15, mins=30)]
+        text = "\n".join(stats.render(stats.summary(rows, now=rows[-1]["e"])))
+        for expected in ("Sessions     2", "2 h 00 min", "Mon", "Pack", "LOTR"):
+            self.assertIn(expected, text)
+
+    def test_milestones(self):
+        self.assertEqual(stats.milestone(50, 7, True), "Session #50! 7-day streak!")
+        self.assertEqual(stats.milestone(50, 7, False), "Session #50!")
+        self.assertEqual(stats.milestone(11, 2, True), "")
+
+    def test_hover_text_shows_session_and_streak(self):
+        inst = Path(tempfile.mkdtemp())
+        sess = presence.Session("Pack", inst)
+        sess.number, sess.streak = 47, 5
+        w = presence.LogWatcher(inst / "latest.log", 0.0)
+        s = dict(settings.DEFAULTS, show_total_time=False, show_rank=False)
+        a = presence.build_activity(sess, s, w, "1.21", "Fabric", 3, sess.launched)
+        self.assertEqual(a["large_text"], "Pack • session #47 • 5-day streak")
+        a = presence.build_activity(sess, dict(s, show_stats=False), w, "1.21", "Fabric", 3, sess.launched)
+        self.assertEqual(a["large_text"], "Pack")
+        sess.name = "x" * 200
+        a = presence.build_activity(sess, s, w, "1.21", "Fabric", 3, sess.launched)
+        self.assertEqual(len(a["large_text"]), 128)
+
+
+class ToggleAndAlertTests(unittest.TestCase):
+    def activity(self, **changes):
+        inst = Path(tempfile.mkdtemp())
+        sess = presence.Session("Pack", inst)
+        sess.pack = {"icon": "http://i/x.png", "url": "http://p"}
+        w = presence.LogWatcher(inst / "latest.log", 0.0)
+        return presence.build_activity(sess, dict(settings.DEFAULTS, **changes), w,
+                                       "1.21", "Fabric", 3, sess.launched)
+
+    def test_every_display_line_can_be_switched_off(self):
+        a = self.activity()
+        self.assertEqual((a["details"], a["state"]), ("Main Menu", "Minecraft 1.21 (Fabric) • 3 mods"))
+        self.assertNotIn("details", self.activity(show_activity=False))
+        a = self.activity(show_version=False)
+        self.assertEqual(a["state"], "3 mods")
+        a = self.activity(show_version=False, show_mod_count=False)
+        self.assertNotIn("state", a)
+        a = self.activity(show_pack_icon=False)
+        self.assertEqual(a["large_image"], presence.FALLBACK_IMAGE)
+        self.assertNotIn("small_image", a)
+        self.assertNotIn("Newcomer", self.activity(show_rank=False)["large_text"])
+
+    def test_rank_titles(self):
+        for hours, title in ((0, "Newcomer"), (9.9, "Newcomer"), (10, "Regular"), (50, "Veteran"), (5000, "Eternal")):
+            self.assertEqual(stats.rank(hours * 3600), title)
+
+    def test_choices_outside_the_list_fall_back(self):
+        settings.update(goal_minutes=7, break_hours=9)
+        s = settings.load()
+        self.addCleanup(lambda: settings.settings_path().exists() and settings.settings_path().unlink())
+        self.assertEqual((s["goal_minutes"], s["break_hours"]), (120, 2))
+
+    def test_new_alerts_default_to_quiet_where_they_nag(self):
+        d = settings.DEFAULTS
+        self.assertFalse(d["daily_goal"] or d["break_reminder"])
+        self.assertTrue(d["notify_milestones"] and d["notify_records"] and d["record_stats"])
+
+    def test_alerts_fire_once_and_only_when_enabled(self):
+        sess = presence.Session("Pack", Path(tempfile.mkdtemp()))
+        sess.longest_before = 1800
+        t0 = sess.launched
+        on = dict(settings.DEFAULTS, daily_goal=True, goal_minutes=60, break_reminder=True, break_hours=1)
+        self.assertEqual(presence.check_alerts(sess, on, 0, t0 + 600), [])
+        out = presence.check_alerts(sess, on, 3600, t0 + 1900)       # record + goal
+        self.assertEqual(len(out), 2)
+        self.assertEqual(presence.check_alerts(sess, on, 3700, t0 + 2000), [])   # not again
+        out = presence.check_alerts(sess, on, 3700, t0 + 3700)
+        self.assertEqual(len(out), 1)
+        self.assertIn("stretch", out[0])
+        self.assertEqual(presence.check_alerts(sess, on, 3700, t0 + 3800), [])   # break resets
+        quiet = dict(settings.DEFAULTS, notify_records=False)
+        sess2 = presence.Session("Pack", Path(tempfile.mkdtemp()))
+        sess2.longest_before = 60
+        self.assertEqual(presence.check_alerts(sess2, quiet, 99999, sess2.launched + 99999), [])
+
+    def test_a_session_across_midnight_counts_toward_today(self):
+        start = time.mktime((2026, 12, 14, 23, 0, 0, 0, 0, -1))
+        now = time.mktime((2026, 12, 15, 1, 0, 0, 0, 0, -1))
+        sm = stats.summary([{"k": "A", "n": "P", "s": start, "e": now}], now=now)
+        self.assertEqual(sm["today"], 3600)
+        self.assertEqual(sm["days_played"], 2)
 
 
 if __name__ == "__main__":

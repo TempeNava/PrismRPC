@@ -8,6 +8,7 @@ Command line (Prism runs the last two itself; name/dir default to INST_NAME / IN
   --uninstall                  Remove it from Prism's launch commands
   --stop                       Stop this instance's presence (post-exit hook)
   --version                    Print the version
+  --stats                      Print your play statistics
   --diagnose [dir] [--log F] [--json]
                                Show what PrismRPC sees for an instance, and why
                                a status might be missing (read-only)
@@ -232,6 +233,9 @@ def main():
 
     if "--version" in flags:
         say(f"PrismRPC {VERSION}")
+    elif "--stats" in flags:
+        import stats
+        say(stats.text())
     elif "--diagnose" in flags:
         import diagnose
         return diagnose.run(sys.argv[1:])

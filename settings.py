@@ -16,11 +16,25 @@ DEFAULTS = {
     "show_server_address": False,  # "Playing on <server>" vs "Playing Multiplayer" (off: private servers)
     "show_mod_count": True,
     "show_total_time": True,      # total play time in the pack icon's hover text
+    "show_stats": True,           # session number and streak in the pack icon's hover text
+    "show_rank": True,            # rank title (Newcomer ... Eternal) in the hover text
+    "show_activity": True,        # "Main Menu" / "Playing Singleplayer" / server line
+    "show_version": True,         # "Minecraft 1.21 (Fabric)" in the status
+    "show_pack_icon": True,       # modpack icon (needs a Modrinth / CurseForge lookup)
+    "record_stats": True,         # keep the session history in stats.json
+    "notify_milestones": True,    # pop-up on session #10, 25, ... and day streaks
+    "notify_records": True,       # pop-up when a session beats your longest
+    "daily_goal": False,          # pop-up when today's play time reaches goal_minutes
+    "goal_minutes": 120,
+    "break_reminder": False,      # pop-up every break_hours of continuous play
+    "break_hours": 2,
     "show_button": True,          # "View modpack" button
     "timer": "game",              # game | world | off
     "check_updates": True,
 }
 TIMER_CHOICES = ("game", "world", "off")
+GOAL_CHOICES = (60, 120, 180, 240)   # minutes
+BREAK_CHOICES = (1, 2, 3)            # hours
 
 
 def data_dir():
@@ -73,6 +87,10 @@ def load():
             data[key] = value
     if data["timer"] not in TIMER_CHOICES:
         data["timer"] = DEFAULTS["timer"]
+    if data["goal_minutes"] not in GOAL_CHOICES:
+        data["goal_minutes"] = DEFAULTS["goal_minutes"]
+    if data["break_hours"] not in BREAK_CHOICES:
+        data["break_hours"] = DEFAULTS["break_hours"]
     return data
 
 

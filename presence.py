@@ -8,10 +8,12 @@ import subprocess
 import sys
 import threading
 import time
+from datetime import datetime
 from pathlib import Path
 
 from config import (CLIENT_ID, FALLBACK_IMAGE, LOADERS, MIN_UPDATE_INTERVAL,
                     POLL_SECONDS, RECONNECT_INTERVAL, RPC_MODS)
+import stats
 from online import check_for_update, lookup_pack
 from settings import LiveSettings, instance_enabled
 
@@ -279,23 +281,39 @@ class Session:
         self.notify = lambda message: None
         self.launched = time.time()      # when this presence started (about the game launch)
         self.base_seconds = 0            # Prism's saved total, read once at start
+        self.number = 0                  # how many sessions PrismRPC has seen, this one included
+        self.streak = 0                  # consecutive days played
+        self.longest_before = 0          # longest earlier session, for the record pop-up
+        self.record_done = False
+        self.goal_day = None             # day the daily-goal pop-up already fired
+        self.last_break = self.launched  # when the last break reminder fired
 
     def total_seconds(self):
         return self.base_seconds + (time.time() - self.launched)
 
 
 def build_activity(session, s, watcher, mc_version, loader, mod_count, launched):
-    state = f"Minecraft {mc_version} ({loader})".replace("  ", " ").strip()
+    parts = []
+    if s["show_version"]:
+        parts.append(f"Minecraft {mc_version} ({loader})".replace("  ", " ").strip())
     if s["show_mod_count"] and mod_count:
-        state += f" • {mod_count} mod{'s' if mod_count != 1 else ''}"
-    activity = {
-        "details": watcher.details(s["show_server_address"]),
-        "state": state,
-        "large_text": session.name,
-    }
+        parts.append(f"{mod_count} mod{'s' if mod_count != 1 else ''}")
+    activity = {"large_text": session.name}
+    if s["show_activity"]:
+        activity["details"] = watcher.details(s["show_server_address"])
+    if parts:
+        activity["state"] = " • ".join(parts)
     if s["show_total_time"]:  # shown when hovering the pack icon
         activity["large_text"] += f" • {format_playtime(session.total_seconds())} played in total"
-    icon = session.pack.get("icon")
+    if s["show_rank"]:
+        activity["large_text"] += f" • {stats.rank(session.total_seconds())}"
+    if s["show_stats"]:
+        if session.number:
+            activity["large_text"] += f" • session #{session.number}"
+        if session.streak > 1:
+            activity["large_text"] += f" • {session.streak}-day streak"
+    activity["large_text"] = activity["large_text"][:128]  # Discord's limit
+    icon = session.pack.get("icon") if s["show_pack_icon"] else None
     if icon:
         activity.update(large_image=icon, small_image=FALLBACK_IMAGE, small_text=loader)
     else:
@@ -314,6 +332,35 @@ def build_activity(session, s, watcher, mc_version, loader, mod_count, launched)
     return activity
 
 
+def check_alerts(session, s, today, now):
+    """Pop-up texts due right now. Each fires at most once (goal: once a day,
+    break: once per interval)."""
+    out = []
+    elapsed = now - session.launched
+    day = datetime.fromtimestamp(now).date()
+    if s["daily_goal"] and today >= s["goal_minutes"] * 60 and session.goal_day != day:
+        session.goal_day = day
+        out.append(f"Daily goal reached: {stats.fmt(s['goal_minutes'] * 60)} played today!")
+    if s["break_reminder"] and now - session.last_break >= s["break_hours"] * 3600:
+        session.last_break = now
+        out.append(f"You've been playing for {format_playtime(elapsed)}. Time for a stretch!")
+    if (s["notify_records"] and not session.record_done and session.longest_before
+            and elapsed > session.longest_before):
+        session.record_done = True
+        out.append(f"New record! Your longest session so far: {stats.fmt(elapsed)}.")
+    return out
+
+
+def tick(session, s, now):
+    """Once a minute: keep the recorded length current, raise due pop-ups."""
+    today = 0
+    if s["record_stats"]:
+        stats.touch(session.key, session.launched)
+        today = stats.summary(*stats.read(), now=now)["today"]
+    for message in check_alerts(session, s, today, now):
+        session.notify(message)
+
+
 def presence_loop(session, live, mc_dir, mod_count, mc_version, loader, my_pid):
     try:
         from pypresence import Presence
@@ -330,6 +377,7 @@ def presence_loop(session, live, mc_dir, mod_count, mc_version, loader, my_pid):
     rpc = None
     sent = None                      # activity currently shown on Discord (None = cleared)
     last_sent = last_attempt = 0.0
+    last_touch = time.time()
     supports_name = True
     replaced = False                 # True when a newer session took over this instance
 
@@ -357,6 +405,9 @@ def presence_loop(session, live, mc_dir, mod_count, mc_version, loader, my_pid):
             s = live.get()
             watcher.poll()
             now = time.time()
+            if now - last_touch >= 60:
+                last_touch = now
+                tick(session, s, now)
             active = instance_enabled(s, session.key) and not session.paused
             desired = (build_activity(session, s, watcher, mc_version, loader,
                                       mod_count, launched) if active else None)
@@ -392,6 +443,7 @@ def presence_loop(session, live, mc_dir, mod_count, mc_version, loader, my_pid):
             pass
         session.stop.wait(POLL_SECONDS)
 
+    stats.touch(session.key, launched)
     if rpc is not None:
         try:
             if not replaced:
@@ -408,6 +460,9 @@ def presence_loop(session, live, mc_dir, mod_count, mc_version, loader, my_pid):
 def start_lookups(session, live):
     """Fetch the modpack icon/link and check for updates without blocking."""
     def pack():
+        s = live.get()
+        if not (s["show_pack_icon"] or s["show_button"]):
+            return  # nothing to show, so no network request
         try:
             session.pack = lookup_pack(session.inst_dir)
         except Exception:
@@ -459,6 +514,16 @@ def run(is_child):
 
     session = Session(name, inst_dir)
     session.base_seconds = saved_playtime(inst_dir)
+    cheer = ""
+    if settings["record_stats"]:
+        before = stats.summary(*stats.read())   # history without this session
+        session.longest_before = before["longest"]
+        session.number, first_today = stats.begin(session.key, name, session.launched)
+        session.streak = stats.summary(*stats.read())["streak"]
+        if settings["notify_milestones"]:
+            cheer = stats.milestone(session.number, session.streak, first_today)
+        if before["today"] >= settings["goal_minutes"] * 60:
+            session.goal_day = datetime.now().date()  # already reached today: no repeat pop-up
     pf = pid_file(inst_dir)
     my_pid = str(os.getpid())
     pf.write_text(my_pid)
@@ -468,6 +533,8 @@ def run(is_child):
 
     def worker():
         start_lookups(session, live)  # after the tray hooks exist, so notify() works
+        if cheer:
+            session.notify(cheer)
         presence_loop(session, live, mc_dir, mod_count, mc_version, loader, my_pid)
 
     if settings["show_tray"]:
