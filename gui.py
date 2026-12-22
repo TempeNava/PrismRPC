@@ -85,6 +85,7 @@ def open_window():
     switch_row(display, "show_mod_count", "Number of mods")
     switch_row(display, "show_total_time", "Total play time", "Shown when you hover the pack icon.")
     switch_row(display, "show_stats", "Session number and streak", "Shown when you hover the pack icon.")
+    switch_row(display, "card_stats", "Stats on the card", "Every 20 s the version line shows your play time, rank, session and streak instead. Use it if hovering shows nothing.")
     switch_row(display, "show_rank", "Rank title", "Newcomer to Eternal, by hours played. Shown when you hover the pack icon.")
     switch_row(display, "show_activity", "Activity line", "Main Menu, Singleplayer or the server.")
     switch_row(display, "show_version", "Minecraft version and loader")

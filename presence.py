@@ -292,6 +292,9 @@ class Session:
         return self.base_seconds + (time.time() - self.launched)
 
 
+CARD_FLIP_SECONDS = 20  # above Discord's 15 s update limit
+
+
 def build_activity(session, s, watcher, mc_version, loader, mod_count, launched):
     parts = []
     if s["show_version"]:
@@ -313,6 +316,13 @@ def build_activity(session, s, watcher, mc_version, loader, mod_count, launched)
         if session.streak > 1:
             activity["large_text"] += f" • {session.streak}-day streak"
     activity["large_text"] = activity["large_text"][:128]  # Discord's limit
+    if s["card_stats"] and int(time.time() // CARD_FLIP_SECONDS) % 2:
+        bits = [format_playtime(session.total_seconds()) if s["show_total_time"] else "",
+                stats.rank(session.total_seconds()) if s["show_rank"] else "",
+                f"#{session.number}" if s["show_stats"] and session.number else "",
+                f"{session.streak}d streak" if s["show_stats"] and session.streak > 1 else ""]
+        if any(bits):
+            activity["state"] = " • ".join(b for b in bits if b)
     icon = session.pack.get("icon") if s["show_pack_icon"] else None
     if icon:
         activity.update(large_image=icon, small_image=FALLBACK_IMAGE, small_text=loader)

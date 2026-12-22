@@ -91,6 +91,7 @@ When an instance starts, Prism runs PrismRPC as its pre-launch command. It start
 | Total play time | Show the instance's total play time when hovering the pack icon |
 | Session number and streak | Add them to the pack icon's hover text |
 | Rank title | Add your rank to the pack icon's hover text |
+| Stats on the card | Every 20 s the version line shows play time, rank, `#session` and streak instead (for when Discord shows no hover text) |
 | Activity line | `Main Menu` / `Playing Singleplayer` / server line |
 | Minecraft version and loader | The `Minecraft 1.21 (Fabric)` part of the status |
 | Modpack icon | Look the pack up on Modrinth / CurseForge (with the button also off, no request is made) |
@@ -104,7 +105,7 @@ When an instance starts, Prism runs PrismRPC as its pre-launch command. It start
 
 Fixed values (Discord application ID, polling intervals, the list of Rich Presence mods to defer to) are in [`config.py`](config.py).
 
-**Forking?** Create your own application in the [Discord Developer Portal](https://discord.com/developers/applications), upload a Rich Presence art asset named `mc_icon` (or change `FALLBACK_IMAGE`), set your own `CLIENT_ID`, and set `GITHUB_REPO` (e.g. `"yourname/yourrepo"`, a full GitHub URL works too) to turn on the update check.
+**Forking?** Create your own application in the [Discord Developer Portal](https://discord.com/developers/applications), change `FALLBACK_IMAGE` to an `https://` link to your own icon (or the key of a Rich Presence art asset you uploaded), set your own `CLIENT_ID`, and set `GITHUB_REPO` (e.g. `"yourname/yourrepo"`, a full GitHub URL works too) to turn on the update check.
 
 ## Build from source
 

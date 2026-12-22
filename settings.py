@@ -17,6 +17,7 @@ DEFAULTS = {
     "show_mod_count": True,
     "show_total_time": True,      # total play time in the pack icon's hover text
     "show_stats": True,           # session number and streak in the pack icon's hover text
+    "card_stats": False,          # alternate your stats with the version line on the card (hover text is unreliable)
     "show_rank": True,            # rank title (Newcomer ... Eternal) in the hover text
     "show_activity": True,        # "Main Menu" / "Playing Singleplayer" / server line
     "show_version": True,         # "Minecraft 1.21 (Fabric)" in the status

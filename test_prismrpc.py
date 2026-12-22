@@ -573,6 +573,24 @@ class ToggleAndAlertTests(unittest.TestCase):
         self.assertNotIn("small_image", a)
         self.assertNotIn("Newcomer", self.activity(show_rank=False)["large_text"])
 
+    def test_stats_alternate_onto_the_card(self):
+        inst = Path(tempfile.mkdtemp())
+        sess = presence.Session("Pack", inst)
+        sess.number, sess.streak, sess.base_seconds = 3, 2, 52 * 3600
+        w = presence.LogWatcher(inst / "latest.log", 0.0)
+        sess.launched = 0.0
+        real = time.time
+        self.addCleanup(setattr, time, "time", real)
+        build = lambda **c: presence.build_activity(sess, dict(settings.DEFAULTS, **c), w, "1.21", "Fabric", 3, sess.launched)
+        time.time = lambda: 40.0   # even slot: the version line
+        self.assertEqual(build(card_stats=True)["state"], "Minecraft 1.21 (Fabric) • 3 mods")
+        time.time = lambda: 60.0   # odd slot: the stats
+        self.assertEqual(build(card_stats=True)["state"], "52 h • Veteran • #3 • 2d streak")
+        self.assertEqual(build()["state"], "Minecraft 1.21 (Fabric) • 3 mods")   # off by default
+        self.assertEqual(build(card_stats=True, show_total_time=False, show_rank=False, show_stats=False)["state"],
+                         "Minecraft 1.21 (Fabric) • 3 mods")   # nothing to show: keep the version
+
+
     def test_rank_titles(self):
         for hours, title in ((0, "Newcomer"), (9.9, "Newcomer"), (10, "Regular"), (50, "Veteran"), (5000, "Eternal")):
             self.assertEqual(stats.rank(hours * 3600), title)

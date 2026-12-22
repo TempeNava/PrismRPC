@@ -1,12 +1,15 @@
 """Fixed constants. User-facing options live in settings.py / the settings window."""
 
-VERSION = "1.4.0"
+VERSION = "1.4.1"
 
 # Discord application ID. If you fork this, create your own application at
 # https://discord.com/developers/applications, upload a Rich Presence art asset
 # named FALLBACK_IMAGE below, and put your own ID here.
 CLIENT_ID = "1573820368626385046"
-FALLBACK_IMAGE = "mc_icon"  # asset key uploaded to the Discord application
+# Shown when a pack has no icon. An image link works like the pack icons do (an art asset
+# key such as "mc_icon" needs uploading to the Discord application, and without it Discord
+# shows its app icon and no hover text).
+FALLBACK_IMAGE = "https://raw.githubusercontent.com/TempeNava/PrismRPC/main/docs/icon.png"
 
 # "owner/repo" of the GitHub repository that hosts the releases, used by the
 # update check. A full URL ("https://github.com/owner/repo") works too, so a
